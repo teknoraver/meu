@@ -1,5 +1,6 @@
 #include <QAction>
 #include <QApplication>
+#include <QAudioOutput>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
@@ -10,11 +11,14 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QListWidget>
+#include <QMediaPlayer>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QSet>
 #include <QSettings>
+#include <QShortcut>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
@@ -30,9 +34,21 @@ using Playlist::SortMode;
 static const QStringList audioPatterns = { "*.mp3", "*.flac", "*.ogg", "*.opus", "*.m4a", "*.aac", "*.wav" };
 static const QStringList playlistPatterns = { "*.m3u", "*.m3u8" };
 
+// list items hold the absolute path in Qt::UserRole
+static const int missingRole = Qt::UserRole + 1;
+
 static bool isPlaylist(const QString &path)
 {
 	return QDir::match(playlistPatterns, QFileInfo(path).fileName());
+}
+
+// the selected item, if exactly one existing file is selected
+static QListWidgetItem *playableItem(const QListWidget *list)
+{
+	const QList<QListWidgetItem *> selected = list->selectedItems();
+	if (selected.size() != 1 || selected.first()->data(missingRole).toBool())
+		return nullptr;
+	return selected.first();
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -63,6 +79,30 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	saveAsAction->setShortcut(QKeySequence::SaveAs);
 	connect(saveAsAction, &QAction::triggered, this, &MainWindow::saveAs);
 
+	player = new QMediaPlayer(this);
+	player->setAudioOutput(new QAudioOutput(player));
+	connect(player, &QMediaPlayer::playbackStateChanged, this, &MainWindow::updatePlayback);
+	connect(player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &error) {
+		statusBar()->showMessage(tr("Cannot play %1: %2").arg(QFileInfo(player->source().toLocalFile()).fileName(), error), 5000);
+		stop();
+	});
+
+	// text and icon are set by updatePlayback()
+	playAction = new QAction(this);
+	connect(playAction, &QAction::triggered, this, &MainWindow::togglePlayback);
+
+	// input-mouse-click-left is a Breeze icon, other themes like Adwaita only have input-mouse
+	playOnSelectAction = new QAction(QIcon::fromTheme("input-mouse-click-left", QIcon::fromTheme("input-mouse")),
+		tr("Play on &select"), this);
+	playOnSelectAction->setCheckable(true);
+	playOnSelectAction->setChecked(QSettings().value("playOnSelect", false).toBool());
+	connect(playOnSelectAction, &QAction::toggled, this, [](bool checked) {
+		QSettings().setValue("playOnSelect", checked);
+	});
+
+	QShortcut *stopShortcut = new QShortcut(Qt::Key_Escape, this);
+	connect(stopShortcut, &QShortcut::activated, this, &MainWindow::stop);
+
 	QAction *exitAction = new QAction(QIcon::fromTheme("application-exit"), tr("E&xit"), this);
 	exitAction->setShortcut(QKeySequence::Quit);
 	connect(exitAction, &QAction::triggered, this, &QWidget::close);
@@ -77,6 +117,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	fileMenu->addAction(saveAsAction);
 	fileMenu->addSeparator();
 	fileMenu->addAction(exitAction);
+
+	QMenu *playbackMenu = menuBar()->addMenu(tr("&Playback"));
+	playbackMenu->addAction(playAction);
+	playbackMenu->addAction(playOnSelectAction);
 
 	QMenu *helpMenu = menuBar()->addMenu("&?");
 	helpMenu->addAction(tr("&About…"), this, &MainWindow::about);
@@ -113,6 +157,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	toolBar->addAction(addAction);
 	toolBar->addAction(removeAction);
 	toolBar->addAction(clearAction);
+	toolBar->addSeparator();
+	toolBar->addAction(playAction);
+	toolBar->addAction(playOnSelectAction);
 	toolBar->addWidget(spacer);
 	toolBar->addWidget(sortLabel);
 	toolBar->addWidget(sortCombo);
@@ -122,7 +169,27 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	list->setUniformItemSizes(true);
 	list->setFrameShape(QFrame::NoFrame);
 	list->setAlternatingRowColors(true);
-	connect(list, &QListWidget::itemSelectionChanged, this, &MainWindow::updateActions);
+	connect(list, &QListWidget::itemSelectionChanged, this, [this] {
+		updateActions();
+		if (!playOnSelectAction->isChecked())
+			return;
+		// selecting nothing or more than one song stops the playback
+		QListWidgetItem *item = playableItem(list);
+		if (!item)
+			stop();
+		else if (item->data(Qt::UserRole).toString() != playingFile())
+			playItem(item);
+	});
+	// double click or Enter: the playing song is stopped, any other is played
+	connect(list, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {
+		if (item->data(missingRole).toBool())
+			return;
+		// with play on select the song is already playing after the first click
+		if (item->data(Qt::UserRole).toString() != playingFile())
+			playItem(item);
+		else if (!playOnSelectAction->isChecked())
+			stop();
+	});
 	setCentralWidget(list);
 
 	countLabel = new QLabel;
@@ -148,7 +215,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 // with text beside icons, the less important buttons lose their text until the toolbar fits
 void MainWindow::fitToolBar()
 {
-	const QList<QAction *> byImportance = { saveAsAction, clearAction, removeAction, addAction, saveAction, openAction };
+	const QList<QAction *> byImportance = { saveAsAction, clearAction, playOnSelectAction, removeAction, addAction,
+		playAction, saveAction, openAction };
 	for (QAction *action : byImportance)
 		action->setPriority(QAction::NormalPriority);
 	for (QAction *action : byImportance) {
@@ -273,12 +341,40 @@ void MainWindow::about()
 		QString("Meu - M3U Editor Utility<br>%1 <a href=\"https://matteocroce.it/\">https://matteocroce.it/</a>").arg(author));
 }
 
+void MainWindow::togglePlayback()
+{
+	if (!playingFile().isEmpty())
+		stop();
+	else if (QListWidgetItem *item = playableItem(list))
+		playItem(item);
+}
+
+void MainWindow::playItem(QListWidgetItem *item)
+{
+	player->setSource(QUrl::fromLocalFile(item->data(Qt::UserRole).toString()));
+	player->play();
+}
+
+void MainWindow::stop()
+{
+	player->stop();
+}
+
+// empty when nothing is playing
+QString MainWindow::playingFile() const
+{
+	if (player->playbackState() == QMediaPlayer::StoppedState)
+		return QString();
+	return player->source().toLocalFile();
+}
+
 void MainWindow::openPlaylist(const QString &path)
 {
 	QList<Entry> newEntries;
 	if (!readPlaylist(path, newEntries))
 		return;
 
+	stop();
 	entries.clear();
 	merge(newEntries);
 	setCurrentFile(path);
@@ -370,28 +466,41 @@ void MainWindow::refreshView()
 	if (entries.isEmpty() && currentFile.isEmpty())
 		setWindowModified(false);
 
-	const QIcon warning = style()->standardIcon(QStyle::SP_MessageBoxWarning);
+	// the songs removed from the playlist can't keep playing
+	const QString playing = playingFile();
+	if (!playing.isEmpty() && std::none_of(entries.cbegin(), entries.cend(), [&](const Entry &e) { return e.absPath == playing; }))
+		stop();
+
+	// keep the selection across the rebuild, without notifying it as changed
+	QSet<QString> selected;
+	for (const QListWidgetItem *item : list->selectedItems())
+		selected.insert(item->data(Qt::UserRole).toString());
+	const QString current = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString();
 	int missing = 0;
 
+	const QSignalBlocker blocker(list);
 	list->clear();
 	for (const Entry &entry : entries) {
 		QListWidgetItem *item = new QListWidgetItem(QFileInfo(entry.absPath).fileName(), list);
 		item->setData(Qt::UserRole, entry.absPath);
+		item->setData(missingRole, entry.missing);
 		if (entry.missing) {
 			missing++;
-			item->setIcon(warning);
 			item->setForeground(Qt::red);
 			item->setToolTip(tr("Missing file: %1").arg(entry.absPath));
 		} else {
 			item->setToolTip(entry.absPath);
 		}
+		item->setSelected(selected.contains(entry.absPath));
+		if (entry.absPath == current)
+			list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
 	}
 
 	QString count = tr("%n song(s)", nullptr, entries.size());
 	if (missing)
 		count += ' ' + tr("(%n missing)", nullptr, missing);
 	countLabel->setText(count);
-	updateActions();
+	updatePlayback();
 }
 
 void MainWindow::updateActions()
@@ -402,6 +511,36 @@ void MainWindow::updateActions()
 	clearAction->setEnabled(!entries.isEmpty() || !currentFile.isEmpty());
 	saveAction->setEnabled(canSave);
 	saveAsAction->setEnabled(canSave);
+	playAction->setEnabled(!playingFile().isEmpty() || playableItem(list));
+}
+
+// the Play/Stop action and the icon of the playing song follow the player state
+void MainWindow::updatePlayback()
+{
+	const QString playing = playingFile();
+	if (playing.isEmpty()) {
+		playAction->setIcon(QIcon::fromTheme("media-playback-start"));
+		playAction->setText(tr("&Play"));
+	} else {
+		playAction->setIcon(QIcon::fromTheme("media-playback-stop"));
+		playAction->setText(tr("S&top"));
+	}
+
+	const QIcon playIcon = QIcon::fromTheme("media-playback-start");
+	const QIcon warning = style()->standardIcon(QStyle::SP_MessageBoxWarning);
+	for (int i = 0; i < list->count(); i++) {
+		QListWidgetItem *item = list->item(i);
+		if (item->data(Qt::UserRole).toString() == playing)
+			item->setIcon(playIcon);
+		else if (item->data(missingRole).toBool())
+			item->setIcon(warning);
+		else
+			item->setIcon(QIcon());
+	}
+
+	updateActions();
+	// the Play and Stop labels may have different widths
+	fitToolBar();
 }
 
 void MainWindow::setCurrentFile(const QString &path)

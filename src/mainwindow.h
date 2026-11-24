@@ -9,6 +9,8 @@ class QAction;
 class QComboBox;
 class QLabel;
 class QListWidget;
+class QListWidgetItem;
+class QMediaPlayer;
 class QToolBar;
 
 class MainWindow : public QMainWindow
@@ -34,6 +36,11 @@ private:
 	bool saveAs();
 	void about();
 
+	void togglePlayback();
+	void playItem(QListWidgetItem *item);
+	void stop();
+	QString playingFile() const;
+
 	void openPlaylist(const QString &path);
 	bool readPlaylist(const QString &path, QList<Playlist::Entry> &newEntries);
 	void collect(const QString &path, QList<Playlist::Entry> &newEntries);
@@ -43,6 +50,7 @@ private:
 	void merge(const QList<Playlist::Entry> &newEntries);
 	void refreshView();
 	void updateActions();
+	void updatePlayback();
 	QString lastDir() const;
 	void setLastDir(const QString &path);
 	void setCurrentFile(const QString &path);
@@ -61,6 +69,9 @@ private:
 	QAction *clearAction;
 	QAction *saveAction;
 	QAction *saveAsAction;
+	QAction *playAction;
+	QAction *playOnSelectAction;
+	QMediaPlayer *player;
 };
 
 #endif

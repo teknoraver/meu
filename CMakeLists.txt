@@ -5,7 +5,7 @@ project(meu VERSION 0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Test OPTIONAL_COMPONENTS LinguistTools)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Test OPTIONAL_COMPONENTS LinguistTools)
 qt_standard_project_setup()
 
 add_library(meu_core STATIC src/playlist.cpp src/playlist.h)
@@ -17,7 +17,7 @@ qt_add_executable(meu WIN32 MACOSX_BUNDLE
 	src/mainwindow.cpp
 	src/mainwindow.h
 )
-target_link_libraries(meu PRIVATE meu_core Qt6::Widgets)
+target_link_libraries(meu PRIVATE meu_core Qt6::Widgets Qt6::Multimedia)
 target_compile_definitions(meu PRIVATE MEU_VERSION="${PROJECT_VERSION}")
 
 # window icon fallback, used when the icon is not installed in the theme

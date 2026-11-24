@@ -15,6 +15,8 @@
 - Remove one or more songs, duplicates are ignored
 - Open an existing `.m3u`/`.m3u8` playlist: missing files are shown in red with a warning icon
 - Merge playlists by adding a playlist file to the open one
+- Listen to a song with a double click, Enter or the Play button, Esc stops it;
+  with "Play on select" a song plays as soon as it's selected
 - Open files from the command line or with "Open with" in the file manager:
   a single playlist is opened, more files are merged into a new playlist
 - Save with paths relative to the playlist directory, missing files are not written
@@ -34,14 +36,14 @@ On other distributions, build it from source as described below.
 
 ## Building
 
-Requirements: CMake 3.16 or later, a C++17 compiler and Qt 6 (Widgets, Test).  
+Requirements: CMake 3.16 or later, a C++17 compiler and Qt 6 (Widgets, Multimedia, Test).  
 Qt Linguist tools are optional: without them the translations are not built
 and the interface is English only.
 
 On Fedora:
 
 ```sh
-sudo dnf install cmake gcc-c++ qt6-qtbase-devel qt6-qttools-devel qt6-linguist qt6-qtsvg
+sudo dnf install cmake gcc-c++ qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel qt6-linguist qt6-qtsvg
 ```
 
 `qt6-qtsvg` is only needed at runtime, to show the SVG application icon.

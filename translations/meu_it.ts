@@ -16,12 +16,24 @@
         <translation>S&amp;vuota</translation>
     </message>
     <message>
+        <source>Cannot play %1: %2</source>
+        <translation>Impossibile riprodurre %1: %2</translation>
+    </message>
+    <message>
+        <source>Play on &amp;select</source>
+        <translation>Riproduci alla &amp;selezione</translation>
+    </message>
+    <message>
         <source>E&amp;xit</source>
         <translation>&amp;Esci</translation>
     </message>
     <message>
         <source>&amp;File</source>
         <translation>&amp;File</translation>
+    </message>
+    <message>
+        <source>&amp;Playback</source>
+        <translation>&amp;Riproduzione</translation>
     </message>
     <message>
         <source>&amp;About…</source>
@@ -73,6 +85,14 @@
 %2</source>
         <translation>Impossibile leggere %1:
 %2</translation>
+    </message>
+    <message>
+        <source>&amp;Play</source>
+        <translation>&amp;Riproduci</translation>
+    </message>
+    <message>
+        <source>S&amp;top</source>
+        <translation>&amp;Ferma</translation>
     </message>
     <message>
         <source>Save playlist</source>
