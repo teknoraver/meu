@@ -16,6 +16,22 @@
         <translation>S&amp;vuota</translation>
     </message>
     <message>
+        <source>Move &amp;up</source>
+        <translation>Sposta s&amp;u</translation>
+    </message>
+    <message>
+        <source>Move &amp;down</source>
+        <translation>Sposta &amp;giù</translation>
+    </message>
+    <message>
+        <source>By &amp;path</source>
+        <translation>Per &amp;percorso</translation>
+    </message>
+    <message>
+        <source>By &amp;file name</source>
+        <translation>Per &amp;nome file</translation>
+    </message>
+    <message>
         <source>Cannot play %1: %2</source>
         <translation>Impossibile riprodurre %1: %2</translation>
     </message>
@@ -42,18 +58,6 @@
     <message>
         <source>About &amp;Qt…</source>
         <translation>Informazioni su &amp;Qt…</translation>
-    </message>
-    <message>
-        <source>Path</source>
-        <translation>Percorso</translation>
-    </message>
-    <message>
-        <source>File name</source>
-        <translation>Nome file</translation>
-    </message>
-    <message>
-        <source>S&amp;ort by:</source>
-        <translation>&amp;Ordina per:</translation>
     </message>
     <message>
         <source>Main toolbar</source>
@@ -134,6 +138,10 @@
     <message>
         <source>&amp;Open…</source>
         <translation>&amp;Apri…</translation>
+    </message>
+    <message>
+        <source>Sor&amp;t</source>
+        <translation>&amp;Ordina</translation>
     </message>
     <message>
         <source>Audio files and playlists (%1);;All files (*)</source>

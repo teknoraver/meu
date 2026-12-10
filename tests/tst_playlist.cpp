@@ -22,6 +22,8 @@ private slots:
 	void sortByName();
 	void sortByPath();
 	void dedup();
+	void moveUp();
+	void moveDown();
 
 private:
 	QString path(const QString &rel) const { return dir->filePath(rel); }
@@ -193,6 +195,29 @@ void TestPlaylist::dedup()
 	QList<Entry> entries = fakeEntries({ "/a.mp3", "/b.mp3" });
 	QCOMPARE(Playlist::addEntries(entries, fakeEntries({ "/b.mp3", "/c.mp3", "/c.mp3" })), 1);
 	QCOMPARE(paths(entries), QStringList({ "/a.mp3", "/b.mp3", "/c.mp3" }));
+}
+
+void TestPlaylist::moveUp()
+{
+	QList<Entry> entries = fakeEntries({ "/a.mp3", "/b.mp3", "/c.mp3", "/d.mp3", "/e.mp3" });
+	QVERIFY(Playlist::moveEntries(entries, { "/b.mp3", "/c.mp3", "/e.mp3" }, Playlist::Direction::Up));
+	QCOMPARE(paths(entries), QStringList({ "/b.mp3", "/c.mp3", "/a.mp3", "/e.mp3", "/d.mp3" }));
+
+	// the first two are already at the top
+	QVERIFY(!Playlist::moveEntries(entries, { "/b.mp3", "/c.mp3" }, Playlist::Direction::Up));
+	QCOMPARE(paths(entries), QStringList({ "/b.mp3", "/c.mp3", "/a.mp3", "/e.mp3", "/d.mp3" }));
+	QVERIFY(!Playlist::moveEntries(entries, {}, Playlist::Direction::Up));
+}
+
+void TestPlaylist::moveDown()
+{
+	QList<Entry> entries = fakeEntries({ "/a.mp3", "/b.mp3", "/c.mp3", "/d.mp3", "/e.mp3" });
+	QVERIFY(Playlist::moveEntries(entries, { "/a.mp3", "/d.mp3", "/e.mp3" }, Playlist::Direction::Down));
+	QCOMPARE(paths(entries), QStringList({ "/b.mp3", "/a.mp3", "/c.mp3", "/d.mp3", "/e.mp3" }));
+
+	QVERIFY(!Playlist::moveEntries(entries, { "/e.mp3" }, Playlist::Direction::Down));
+	QVERIFY(Playlist::moveEntries(entries, { "/c.mp3" }, Playlist::Direction::Down));
+	QCOMPARE(paths(entries), QStringList({ "/b.mp3", "/a.mp3", "/d.mp3", "/c.mp3", "/e.mp3" }));
 }
 
 QTEST_GUILESS_MAIN(TestPlaylist)

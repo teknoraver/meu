@@ -131,4 +131,29 @@ int addEntries(QList<Entry> &entries, const QList<Entry> &newEntries)
 	return added;
 }
 
+bool moveEntries(QList<Entry> &entries, const QSet<QString> &paths, Direction direction)
+{
+	auto selected = [&](qsizetype i) { return paths.contains(entries[i].absPath); };
+
+	// each run of selected entries swaps with the entry next to it,
+	// a run already at the top or bottom stays where it is
+	bool moved = false;
+	if (direction == Direction::Up) {
+		for (qsizetype i = 1; i < entries.size(); i++) {
+			if (selected(i) && !selected(i - 1)) {
+				entries.swapItemsAt(i - 1, i);
+				moved = true;
+			}
+		}
+	} else {
+		for (qsizetype i = entries.size() - 2; i >= 0; i--) {
+			if (selected(i) && !selected(i + 1)) {
+				entries.swapItemsAt(i, i + 1);
+				moved = true;
+			}
+		}
+	}
+	return moved;
+}
+
 }

@@ -10,10 +10,11 @@
 
 - Add audio files with a file dialog or by dragging files and directories onto the window
   (directories are scanned recursively)
-- Sort the playlist by path (subdirectories first) or by file name
+- Arrange the songs with the Move up/Move down buttons, Alt+Up/Alt+Down or by dragging them
+- Sort the playlist on request by path (subdirectories first) or by file name
   (case insensitive, natural order: `2` before `10`)
 - Remove one or more songs, duplicates are ignored
-- Open an existing `.m3u`/`.m3u8` playlist: missing files are shown in red with a warning icon
+- Open an existing `.m3u`/`.m3u8` playlist, keeping its order: missing files are shown in red with a warning icon
 - Merge playlists by adding a playlist file to the open one
 - Listen to a song with a double click, Enter or the Play button, Esc stops it;
   with "Play on select" a song plays as soon as it's selected

@@ -2,16 +2,17 @@
 #include <QApplication>
 #include <QAudioOutput>
 #include <QCloseEvent>
-#include <QComboBox>
 #include <QDir>
 #include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHash>
 #include <QLabel>
 #include <QListWidget>
 #include <QMediaPlayer>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -22,12 +23,14 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 
 #include <algorithm>
 
 #include "mainwindow.h"
 
+using Playlist::Direction;
 using Playlist::Entry;
 using Playlist::SortMode;
 
@@ -71,6 +74,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	clearAction = new QAction(QIcon::fromTheme("edit-clear"), tr("C&lear"), this);
 	connect(clearAction, &QAction::triggered, this, &MainWindow::clear);
 
+	moveUpAction = new QAction(QIcon::fromTheme("go-up"), tr("Move &up"), this);
+	moveUpAction->setShortcut(Qt::ALT | Qt::Key_Up);
+	connect(moveUpAction, &QAction::triggered, this, [this] { moveSelected(Direction::Up); });
+
+	moveDownAction = new QAction(QIcon::fromTheme("go-down"), tr("Move &down"), this);
+	moveDownAction->setShortcut(Qt::ALT | Qt::Key_Down);
+	connect(moveDownAction, &QAction::triggered, this, [this] { moveSelected(Direction::Down); });
+
+	// the playlist keeps its own order, sorting is done on request
+	QMenu *sortMenu = new QMenu(this);
+	sortMenu->addAction(tr("By &path"), this, [this] { sort(SortMode::Path); });
+	sortMenu->addAction(tr("By &file name"), this, [this] { sort(SortMode::Name); });
+	sortAction = new QAction(QIcon::fromTheme("view-sort-ascending"), tr("Sor&t"), this);
+	sortAction->setMenu(sortMenu);
+
 	saveAction = new QAction(QIcon::fromTheme("document-save"), tr("&Save"), this);
 	saveAction->setShortcut(QKeySequence::Save);
 	connect(saveAction, &QAction::triggered, this, &MainWindow::save);
@@ -113,6 +131,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	fileMenu->addAction(removeAction);
 	fileMenu->addAction(clearAction);
 	fileMenu->addSeparator();
+	fileMenu->addAction(moveUpAction);
+	fileMenu->addAction(moveDownAction);
+	fileMenu->addAction(sortAction);
+	fileMenu->addSeparator();
 	fileMenu->addAction(saveAction);
 	fileMenu->addAction(saveAsAction);
 	fileMenu->addSeparator();
@@ -126,26 +148,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	helpMenu->addAction(tr("&About…"), this, &MainWindow::about);
 	helpMenu->addAction(tr("About &Qt…"), qApp, &QApplication::aboutQt);
 
-	sortCombo = new QComboBox;
-	sortCombo->addItem(tr("Path"), int(SortMode::Path));
-	sortCombo->addItem(tr("File name"), int(SortMode::Name));
-	const int sortIndex = sortCombo->findData(QSettings().value("sortMode", int(SortMode::Path)));
-	sortCombo->setCurrentIndex(qMax(sortIndex, 0));
-	connect(sortCombo, &QComboBox::currentIndexChanged, this, [this] {
-		QSettings().setValue("sortMode", sortCombo->currentData());
-		// the order is saved in the playlist
-		if (!entries.isEmpty())
-			setWindowModified(true);
-		refreshView();
-	});
-
-	QLabel *sortLabel = new QLabel(tr("S&ort by:"));
-	sortLabel->setBuddy(sortCombo);
-	sortLabel->setContentsMargins(0, 0, 4, 0);
-
-	QWidget *spacer = new QWidget;
-	spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
 	// buttons that don't fit in a narrow window go into the toolbar extension menu
 	toolBar = addToolBar(tr("Main toolbar"));
 	toolBar->setMovable(false);
@@ -158,17 +160,32 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 	toolBar->addAction(removeAction);
 	toolBar->addAction(clearAction);
 	toolBar->addSeparator();
+	toolBar->addAction(moveUpAction);
+	toolBar->addAction(moveDownAction);
+	toolBar->addAction(sortAction);
+	qobject_cast<QToolButton *>(toolBar->widgetForAction(sortAction))->setPopupMode(QToolButton::InstantPopup);
+	toolBar->addSeparator();
 	toolBar->addAction(playAction);
 	toolBar->addAction(playOnSelectAction);
-	toolBar->addWidget(spacer);
-	toolBar->addWidget(sortLabel);
-	toolBar->addWidget(sortCombo);
 
 	list = new QListWidget;
 	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	list->setUniformItemSizes(true);
 	list->setFrameShape(QFrame::NoFrame);
 	list->setAlternatingRowColors(true);
+	// songs can be dragged inside the list, while dropped files go to the window
+	list->setDragDropMode(QAbstractItemView::InternalMove);
+	list->setDefaultDropAction(Qt::MoveAction);
+	connect(list->model(), &QAbstractItemModel::rowsMoved, this, [this] {
+		QHash<QString, Entry> byPath;
+		for (const Entry &entry : entries)
+			byPath.insert(entry.absPath, entry);
+		entries.clear();
+		for (int i = 0; i < list->count(); i++)
+			entries.append(byPath.value(list->item(i)->data(Qt::UserRole).toString()));
+		setWindowModified(true);
+		updateActions();
+	});
 	connect(list, &QListWidget::itemSelectionChanged, this, [this] {
 		updateActions();
 		if (!playOnSelectAction->isChecked())
@@ -215,8 +232,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 // with text beside icons, the less important buttons lose their text until the toolbar fits
 void MainWindow::fitToolBar()
 {
-	const QList<QAction *> byImportance = { saveAsAction, clearAction, playOnSelectAction, removeAction, addAction,
-		playAction, saveAction, openAction };
+	const QList<QAction *> byImportance = { saveAsAction, clearAction, moveDownAction, moveUpAction, playOnSelectAction,
+		removeAction, sortAction, addAction, playAction, saveAction, openAction };
 	for (QAction *action : byImportance)
 		action->setPriority(QAction::NormalPriority);
 	for (QAction *action : byImportance) {
@@ -287,14 +304,31 @@ void MainWindow::openFiles(const QStringList &paths)
 
 void MainWindow::removeSelected()
 {
-	QSet<QString> selected;
-	for (const QListWidgetItem *item : list->selectedItems())
-		selected.insert(item->data(Qt::UserRole).toString());
+	const QSet<QString> selected = selectedPaths();
 	if (selected.isEmpty())
 		return;
 
 	entries.removeIf([&](const Entry &e) { return selected.contains(e.absPath); });
 	setWindowModified(true);
+	refreshView();
+}
+
+void MainWindow::moveSelected(Direction direction)
+{
+	if (!Playlist::moveEntries(entries, selectedPaths(), direction))
+		return;
+	setWindowModified(true);
+	refreshView();
+}
+
+void MainWindow::sort(SortMode mode)
+{
+	const QList<Entry> old = entries;
+	Playlist::sortEntries(entries, mode);
+	if (!std::equal(entries.cbegin(), entries.cend(), old.cbegin(), [](const Entry &a, const Entry &b) {
+		return a.absPath == b.absPath;
+	}))
+		setWindowModified(true);
 	refreshView();
 }
 
@@ -396,9 +430,13 @@ bool MainWindow::readPlaylist(const QString &path, QList<Entry> &newEntries)
 void MainWindow::collect(const QString &path, QList<Entry> &newEntries)
 {
 	if (QFileInfo(path).isDir()) {
+		// directories are listed in no particular order
+		QList<Entry> found;
 		QDirIterator it(path, audioPatterns, QDir::Files, QDirIterator::Subdirectories);
 		while (it.hasNext())
-			newEntries.append(Playlist::makeEntry(it.next()));
+			found.append(Playlist::makeEntry(it.next()));
+		Playlist::sortEntries(found, SortMode::Path);
+		newEntries.append(found);
 	} else if (isPlaylist(path)) {
 		readPlaylist(path, newEntries);
 	} else {
@@ -460,8 +498,6 @@ void MainWindow::merge(const QList<Entry> &newEntries)
 
 void MainWindow::refreshView()
 {
-	Playlist::sortEntries(entries, SortMode(sortCombo->currentData().toInt()));
-
 	// an empty list not tied to a file has nothing to lose
 	if (entries.isEmpty() && currentFile.isEmpty())
 		setWindowModified(false);
@@ -507,11 +543,27 @@ void MainWindow::updateActions()
 {
 	// an emptied playlist can still be saved over its file
 	const bool canSave = !entries.isEmpty() || isWindowModified();
-	removeAction->setEnabled(!list->selectedItems().isEmpty());
+	const QSet<QString> selected = selectedPaths();
+	removeAction->setEnabled(!selected.isEmpty());
 	clearAction->setEnabled(!entries.isEmpty() || !currentFile.isEmpty());
 	saveAction->setEnabled(canSave);
 	saveAsAction->setEnabled(canSave);
 	playAction->setEnabled(!playingFile().isEmpty() || playableItem(list));
+
+	// moving a copy tells if the selection can move
+	QList<Entry> moved = entries;
+	moveUpAction->setEnabled(Playlist::moveEntries(moved, selected, Direction::Up));
+	moved = entries;
+	moveDownAction->setEnabled(Playlist::moveEntries(moved, selected, Direction::Down));
+	sortAction->setEnabled(entries.size() > 1);
+}
+
+QSet<QString> MainWindow::selectedPaths() const
+{
+	QSet<QString> paths;
+	for (const QListWidgetItem *item : list->selectedItems())
+		paths.insert(item->data(Qt::UserRole).toString());
+	return paths;
 }
 
 // the Play/Stop action and the icon of the playing song follow the player state

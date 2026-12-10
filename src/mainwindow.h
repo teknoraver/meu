@@ -6,7 +6,6 @@
 #include "playlist.h"
 
 class QAction;
-class QComboBox;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
@@ -31,6 +30,8 @@ private:
 	void open();
 	void addFiles();
 	void removeSelected();
+	void moveSelected(Playlist::Direction direction);
+	void sort(Playlist::SortMode mode);
 	void clear();
 	bool save();
 	bool saveAs();
@@ -50,6 +51,7 @@ private:
 	void merge(const QList<Playlist::Entry> &newEntries);
 	void refreshView();
 	void updateActions();
+	QSet<QString> selectedPaths() const;
 	void updatePlayback();
 	QString lastDir() const;
 	void setLastDir(const QString &path);
@@ -60,13 +62,15 @@ private:
 	QString currentFile;
 
 	QListWidget *list;
-	QComboBox *sortCombo;
 	QLabel *countLabel;
 	QToolBar *toolBar;
 	QAction *openAction;
 	QAction *addAction;
 	QAction *removeAction;
 	QAction *clearAction;
+	QAction *moveUpAction;
+	QAction *moveDownAction;
+	QAction *sortAction;
 	QAction *saveAction;
 	QAction *saveAsAction;
 	QAction *playAction;
