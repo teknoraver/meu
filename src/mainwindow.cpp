@@ -308,9 +308,17 @@ void MainWindow::removeSelected()
 	if (selected.isEmpty())
 		return;
 
+	// the songs before the first removed one stay, so its row gets the next remaining song
+	const auto first = std::find_if(entries.cbegin(), entries.cend(), [&](const Entry &e) { return selected.contains(e.absPath); });
+	const qsizetype row = first - entries.cbegin();
+
 	entries.removeIf([&](const Entry &e) { return selected.contains(e.absPath); });
 	setWindowModified(true);
 	refreshView();
+
+	// select the next song, or the last one, like file managers do; with play on select it starts playing
+	if (!entries.isEmpty())
+		list->setCurrentItem(list->item(qMin(row, entries.size() - 1)), QItemSelectionModel::ClearAndSelect);
 }
 
 void MainWindow::moveSelected(Direction direction)
